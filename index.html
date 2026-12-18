@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#10130D">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nobino">
+<title>نوبینو | Nobino</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bg" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i></div>
+
+<div id="splash">
+  <div class="sp-logo"><img src="icon-192.png" alt=""><i class="ring"></i><i class="ring r2"></i></div>
+  <h1 id="spName">نوبینو</h1>
+  <p id="spTag"></p>
+</div>
+
+<div id="app">
+  <header class="topbar liquid-glass">
+    <img src="icon-192.png" alt="" width="38" height="38">
+    <div class="tb-t"><b id="tbName"></b><span id="tbSub"></span></div>
+    <button class="circ" id="langBtn" type="button" data-a="langsheet" aria-label="Language"></button>
+  </header>
+  <main id="view" class="scroll"></main>
+  <nav class="tabbar liquid-glass" id="tabs"></nav>
+</div>
+
+<div class="layer" id="L1"><div class="scrim" data-a="close"></div><div class="panel liquid-glass"><div class="grab"></div><div class="pbody"></div></div></div>
+<div class="layer top" id="L2"><div class="scrim" data-a="close"></div><div class="panel liquid-glass"><div class="grab"></div><div class="pbody"></div></div></div>
+<div id="toast" role="status"></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

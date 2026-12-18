@@ -1,0 +1,10 @@
+{
+  "appId": "com.nobino.app",
+  "appName": "نوبینو",
+  "webDir": "www",
+  "backgroundColor": "#10130D",
+  "android": {
+    "backgroundColor": "#10130D",
+    "allowMixedContent": false
+  }
+}
