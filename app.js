@@ -475,6 +475,16 @@ async function fillNotif(){
   const h=$('#nhint');
   if(h){if(s.ok&&s.exact&&s.exact!=='granted'){h.textContent=t('notif_exact');h.hidden=false}else h.hidden=true}
 }
+/* web/PWA: Chrome on Android forbids new Notification(); the service worker must show it */
+async function webNotify(title,body){
+  try{
+    if('serviceWorker' in navigator){
+      const reg=await navigator.serviceWorker.getRegistration()||await navigator.serviceWorker.ready;
+      if(reg&&reg.showNotification){await reg.showNotification(title,{body,icon:'icon-192.png',badge:'icon-192.png',vibrate:[200,100,200],tag:'nobino'});return true}
+    }
+    new Notification(title,{body,icon:'icon-192.png'});return true;
+  }catch(e){return false}
+}
 async function testNotif(){
   const s=await notifState();
   if(!s.ok){await requestNotif();return}
@@ -482,7 +492,7 @@ async function testNotif(){
     const ln=LN();
     if(NATIVE&&ln){
       await ln.schedule({notifications:[{id:TEST_ID,title:t('app'),body:t('notif_test_body'),schedule:{at:new Date(Date.now()+4000),allowWhileIdle:true},channelId:'nobino'}]});
-    }else new Notification(t('app'),{body:t('notif_test_body'),icon:'icon-192.png'});
+    }else if(!(await webNotify(t('app'),t('notif_test_body'))))throw new Error(t('notif_denied_help'));
     toast(t('notif_test_sent'));
   }catch(e){toast(String(e&&e.message||e))}
 }
@@ -521,7 +531,7 @@ function webReminders(){
       fired.add(a.id+a.date+a.time);const c=cust(a.cid);
       const msg=t('remind_msg',{name:c?c.name:'',time:fd(a.time)});
       toast('🔔 '+msg);
-      try{if('Notification' in window&&Notification.permission==='granted')new Notification(t('app'),{body:msg,icon:'icon-192.png'})}catch(e){}
+      if('Notification' in window&&Notification.permission==='granted')webNotify(t('app'),msg);
     }
   }
 }
