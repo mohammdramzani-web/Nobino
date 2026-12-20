@@ -6,5 +6,11 @@
   "android": {
     "backgroundColor": "#10130D",
     "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_nobino",
+      "iconColor": "#C7FF2E"
+    }
   }
 }

@@ -5,7 +5,8 @@ const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const Cap=window.Capacitor;
 const NATIVE=!!(Cap&&Cap.isNativePlatform&&Cap.isNativePlatform());
-const Plug=n=>(Cap&&Cap.Plugins&&Cap.Plugins[n])||null;
+const _pl={};
+const Plug=n=>{if(_pl[n])return _pl[n];let p=(Cap&&Cap.Plugins&&Cap.Plugins[n])||null;if(!p&&NATIVE&&Cap.registerPlugin){try{p=Cap.registerPlugin(n)}catch(e){}}if(p)_pl[n]=p;return p};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const pad=n=>String(n).padStart(2,'0');
@@ -18,7 +19,7 @@ const SVC_ICON={haircut:'scissors',beard:'beard',combo:'scissors',color:'drop',s
 let S=load();
 function load(){
   let d={};try{d=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
-  return{customers:d.customers||[],appts:d.appts||[],set:Object.assign({lang:null,remind:30,custom:[]},d.set||{})};
+  return{customers:d.customers||[],appts:d.appts||[],set:Object.assign({lang:null,remind:30,custom:[],welcomed:false,prices:{}},d.set||{})};
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}scheduleNotifs()}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
@@ -71,7 +72,7 @@ function jToG(jy,jm,jd){
 }
 const jLen=(y,m)=>m<=6?31:m<=11?30:(()=>{const g=jToG(y,12,30);const j=toJ(g[0],g[1],g[2]);return j[1]===12&&j[2]===30?30:29})();
 
-/* ================= icons (duotone, animated when .live / pressed) ================= */
+/* ================= icons (duotone, animate softly when tapped) ================= */
 const P={
   today:'<rect class="f" x="3.5" y="5" width="17" height="15.5" rx="4.2"/><path d="M8 3v4M16 3v4M3.5 10h17"/><circle class="dot" cx="12" cy="15" r="2.1" fill="currentColor" stroke="none"/>',
   list:'<circle class="f" cx="12" cy="12" r="8.6"/><path d="M12 12l3.2 1.9"/><g class="tick"><path d="M12 12V7"/></g><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>',
@@ -98,6 +99,9 @@ const P={
   user:'<circle class="f" cx="12" cy="8" r="4"/><path d="M4.500 20c.6-3.800 3.700-6 7.500-6s6.900 2.200 7.500 6"/>',
   repeat:'<path d="M4 12a8 8 0 0 1 13.700-5.600L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 0 1-13.700 5.600L4 15.500M4 20v-4.500h4.500"/>',
   chev:'<path d="M9 5l7 7-7 7"/>',
+  chart:'<path d="M4 20h16"/><rect class="f" x="5" y="11" width="3.4" height="9" rx="1"/><rect class="f" x="10.3" y="5.5" width="3.4" height="14.500" rx="1"/><rect class="f" x="15.6" y="13" width="3.4" height="7" rx="1"/>',
+  send:'<path class="f" d="M21 3L3 10.500l6.500 2.500L12 20z"/><path class="tw" d="M21 3L9.500 13"/>',
+  help:'<circle class="f" cx="12" cy="12" r="8.600"/><path d="M9.600 9.600a2.500 2.500 0 1 1 3.400 2.300c-.7.300-1 .8-1 1.600M12 16.600h.01"/>',
   shield:'<path class="f" d="M12 3l7.500 3v5.500c0 4.600-3.100 8-7.500 9.500-4.400-1.500-7.500-4.900-7.500-9.500V6z"/><path class="draw" d="M8.800 12.200l2.300 2.300 4.200-4.500"/>'
 };
 const I=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]||''}</svg>`;
@@ -108,7 +112,7 @@ const svcName=v=>svcKey(v)?t('svc_'+svcKey(v)):v;
 const svcIcon=v=>SVC_ICON[svcKey(v)]||'comb';
 const cust=id=>S.customers.find(c=>c.id===id);
 let toastT;
-function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),2400)}
+function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),Math.max(2400,String(m).length*75))}
 
 /* ================= state & render ================= */
 let tab='today',apptFilter='all',apptQ='',custQ='';
@@ -118,10 +122,10 @@ function applyLang(){
   const L=LANGS[LI];
   document.documentElement.lang=LANG;document.documentElement.dir=L.dir;
   document.title=(LANG==='fa'||LANG==='ar'?t('app')+' | Nobino':'Nobino');
-  $('#spName').textContent=t('app');$('#spTag').textContent=t('tagline');
+  const sn=$('#spName'),sg=$('#spTag');if(sn)sn.textContent=t('app');if(sg)sg.textContent=t('tagline');
   $('#langBtn').innerHTML=I('globe');
 }
-function setLang(c){LANG=c;LI=CODES.indexOf(c);S.set.lang=c;save();applyLang();render();if($('#L1').classList.contains('open'))closeAll()}
+function setLang(c){if(c===LANG)return;LANG=c;LI=CODES.indexOf(c);S.set.lang=c;save();applyLang();closeAll();render();if(WEL().classList.contains('open'))renderWelcome();['#app','#welcome'].forEach(s=>{const e=$(s);if(e){e.classList.remove('lang-in');void e.offsetWidth;e.classList.add('lang-in')}})}
 
 function render(){
   $('#tbName').textContent=t('app')+(LANG==='fa'||LANG==='ar'?' | Nobino':'');
@@ -129,15 +133,16 @@ function render(){
   $('#tabs').innerHTML=TABS.slice(0,2).map(tb).join('')+`<button class="fab" type="button" data-a="fab" aria-label="${t('new_appt')}">${I('plus')}</button>`+TABS.slice(2).map(tb).join('');
   renderView(true);
 }
-const tb=([id,ic,lb])=>`<button class="tab ${tab===id?'active live':''}" type="button" data-a="tab" data-v="${id}">${I(ic)}<span>${t(lb)}</span></button>`;
+const tb=([id,ic,lb])=>`<button class="tab ${tab===id?'active':''}" type="button" data-a="tab" data-v="${id}">${I(ic)}<span>${t(lb)}</span></button>`;
 function renderView(anim){
   const v=$('#view');
   v.innerHTML=({today:vToday,appts:vAppts,customers:vCust,settings:vSet})[tab]();
   if(anim){v.classList.remove('view-in');void v.offsetWidth;v.classList.add('view-in')}
+  if(tab==='settings')fillNotif();
 }
-function go(id){tab=id;$$('.tab').forEach(b=>{const on=b.dataset.v===id;b.classList.toggle('active',on);b.classList.toggle('live',on)});$('#view').scrollTop=0;renderView(true)}
+function go(id){tab=id;$$('.tab').forEach(b=>{const on=b.dataset.v===id;b.classList.toggle('active',on)});$('#view').scrollTop=0;renderView(true)}
 
-const empty=(ic,txt)=>`<div class="empty">${I(ic,'xl live')}<p>${esc(txt)}</p></div>`;
+const empty=(ic,txt)=>`<div class="empty">${I(ic,'xl')}<p>${esc(txt)}</p></div>`;
 
 function card(a,showDate){
   const c=cust(a.cid)||{name:'—'};
@@ -146,7 +151,7 @@ function card(a,showDate){
     :`<button class="rb re" type="button" data-a="st" data-id="${a.id}" data-v="booked" aria-label="${t('booked')}">${I('repeat')}</button>`;
   return `<article class="card appt ${a.status}" data-a="open" data-id="${a.id}">
     <div class="tm"><b>${fd(a.time)}</b>${showDate?`<small>${fd(fmtDate(a.date,{day:'numeric',month:'short'}))}</small>`:''}</div>
-    <div style="min-width:0"><div class="nm">${esc(c.name)}</div><div class="sv">${I(svcIcon(a.svc))}<span>${esc(svcName(a.svc))}</span></div>${a.notes?`<div class="nt">${esc(a.notes)}</div>`:''}<span class="chip ${a.status}">${t(a.status)}${a.remind&&a.status==='booked'?' '+I('bell','sm'):''}</span></div>
+    <div style="min-width:0"><div class="nm">${esc(c.name)}</div><div class="sv">${I(svcIcon(a.svc))}<span>${esc(svcName(a.svc))}</span></div>${a.notes?`<div class="nt">${esc(a.notes)}</div>`:''}<span class="chip ${a.status}">${t(a.status)}${a.remind&&a.status==='booked'?' '+I('bell','sm'):''}</span>${a.price?`<span class="pr">${esc(moneyU(a.price))}</span>`:''}</div>
     <div class="ac">${acts}</div></article>`;
 }
 
@@ -156,7 +161,7 @@ function vToday(){
   const done=list.filter(a=>a.status==='done').length,left=list.filter(a=>a.status==='booked').length;
   return `<section class="hero liquid-glass">
     <div class="hero-t"><small>${t('today')}</small><h2>${esc(fmtDate(td,{weekday:'long',day:'numeric',month:'long'}))}</h2><p>${esc(t('tagline'))}</p></div>
-    <div class="hero-i live">${I('scissors','big')}</div>
+    <div class="hero-i">${I('scissors','big')}</div>
     <div class="stats"><div><b>${fd(list.length)}</b><span>${t('total')}</span></div><div><b>${fd(left)}</b><span>${t('remaining')}</span></div><div><b>${fd(done)}</b><span>${t('done')}</span></div></div>
   </section>
   <div class="list">${list.length?list.map(a=>card(a)).join(''):empty('today',t('empty_today'))}</div>`;
@@ -192,14 +197,24 @@ function vCust(){
 const langGrid=()=>`<div class="langs">${LANGS.map(l=>`<button class="lg ${l.c===LANG?'on':''}" type="button" data-a="lang" data-v="${l.c}" dir="${l.dir}">${l.n}</button>`).join('')}</div>`;
 function vSet(){
   const rem=[0,10,30,60,1440];
-  return `<section class="card set"><h3>${I('globe','live')}${t('language')}</h3>${langGrid()}</section>
-  <section class="card set"><h3>${I('bell','live')}${t('reminder_default')}</h3><div class="fld" style="margin:0"><select id="rdef">${rem.map(r=>`<option value="${r}" ${+S.set.remind===r?'selected':''}>${t('r_'+r)}</option>`).join('')}</select></div></section>
-  <section class="card set"><h3>${I('sparkle','live')}${t('services')}</h3>
+  return `<section class="card set"><h3>${I('globe')}${t('language')}</h3>${langGrid()}</section>
+  <section class="card set"><h3>${I('chart')}${t('report')}</h3><p class="hint">${t('report_hint')}</p><div class="btns" style="margin:0"><button class="btn pri" type="button" data-a="report">${I('chart')}${t('open_report')}</button></div></section>
+  <section class="card set"><h3>${I('bell')}${t('reminder_default')}</h3><div class="fld" style="margin:0"><select id="rdef">${rem.map(r=>`<option value="${r}" ${+S.set.remind===r?'selected':''}>${t('r_'+r)}</option>`).join('')}</select></div>
+    <div id="nstat" class="nstat"></div><p class="hint" id="nhint" hidden></p>
+    <div class="btns nbtns" style="margin:12px 0 0"><button class="btn" type="button" data-a="notifallow">${I('bell')}${t('notif_allow')}</button><button class="btn" type="button" data-a="notiftest">${I('send')}${t('notif_test')}</button></div></section>
+  <section class="card set"><h3>${I('sparkle')}${t('services')}</h3>
     <div class="svcs">${DEF_SVC.map(k=>`<span class="svc">${I(SVC_ICON[k])}${t('svc_'+k)}</span>`).join('')}${S.set.custom.map((s,i)=>`<span class="svc on">${I('comb')}${esc(s)}<button type="button" data-a="svcdel" data-v="${i}" aria-label="${t('delete')}">${I('x','x')}</button></span>`).join('')}</div>
     <div class="addrow"><div class="fld"><input id="newsvc" maxlength="30" placeholder="${t('add_service')}"></div><button class="btn pri sm" type="button" data-a="svcadd">${I('plus','sm')}</button></div></section>
-  <section class="card set"><h3>${I('shield','live')}${t('backup')}</h3><p class="hint">${t('backup_hint')}</p>
+  <section class="card set"><h3>${I('shield')}${t('backup')}</h3><p class="hint">${t('backup_hint')}</p>
     <div class="btns" style="margin:0"><button class="btn" type="button" data-a="export">${I('download')}${t('export')}</button><button class="btn" type="button" data-a="import">${I('upload')}${t('import')}</button></div></section>
-  <p class="privacy">${t('privacy')}</p>`;
+  <section class="card set"><h3>${I('help')}${t('support')}</h3>
+    <div class="tbl">
+      <a class="tr" href="https://t.me/hertbom" target="_blank" rel="noopener">${I('send')}<span class="k">${t('telegram')}</span><b class="v" dir="ltr">@hertbom</b>${I('chev','nx')}</a>
+      <a class="tr" href="tel:09395971608">${I('phone')}<span class="k">${t('phone')}</span><b class="v" dir="ltr">09395971608</b>${I('chev','nx')}</a>
+    </div>
+    <div class="btns" style="margin:12px 0 0"><button class="btn sm" type="button" data-a="guide" style="flex:1">${I('repeat')}${t('guide_replay')}</button></div></section>
+  <p class="privacy">${t('privacy')}</p>
+  <p class="made">${t('made').replace('HERTBOM','<bdi class="brand">HERTBOM</bdi>')}</p>`;
 }
 
 /* ================= sheets ================= */
@@ -217,18 +232,19 @@ const closeAll=()=>{[...stack].forEach(closeSheet)};
 function apptForm(id,pre={}){
   const a=id?S.appts.find(x=>x.id===id):null;
   const d={cid:a?a.cid:(pre.cid||''),date:a?a.date:(pre.date||todayISO()),time:a?a.time:nextHour(),svc:a?a.svc:'k:haircut',notes:a?a.notes:'',status:a?a.status:'booked',remind:a?a.remind:+S.set.remind};
+  d.price=a?(a.price||''):(S.set.prices[d.svc]||'');const autoP=!a&&d.price?'1':'';
   const cs=S.customers.slice().sort((x,y)=>x.name.localeCompare(y.name,LANG));
   const svcs=[...DEF_SVC.map(k=>'k:'+k),...S.set.custom];
   if(!svcs.includes(d.svc))svcs.push(d.svc);
   const rem=[0,10,30,60,1440];
-  const html=`<h2 class="ph">${I(a?'edit':'plus','live')}${t(a?'edit_appt':'new_appt')}</h2>
+  const html=`<h2 class="ph">${I(a?'edit':'plus')}${t(a?'edit_appt':'new_appt')}</h2>
   <form id="fa" autocomplete="off" data-id="${id||''}">
     <div class="fld"><label>${t('customer')}</label><select name="cid" id="fcid"><option value="">＋ ${t('new_customer')}</option>${cs.map(c=>`<option value="${c.id}" ${c.id===d.cid?'selected':''}>${esc(c.name)}${c.phone?' · '+esc(c.phone):''}</option>`).join('')}</select></div>
     <div id="newc" class="row2" ${d.cid?'hidden':''}><div class="fld"><input name="name" maxlength="60" placeholder="${t('name')}"></div><div class="fld"><input name="phone" type="tel" inputmode="tel" maxlength="20" placeholder="${t('phone')}" dir="ltr"></div></div>
     <div class="row2"><div class="fld"><label>${t('date')}</label><button type="button" class="inp pick" data-a="pickdate">${I('today')}<span id="dlabel">${esc(dateLabel(d.date))}</span></button><input type="hidden" name="date" value="${d.date}"></div>
     <div class="fld" style="flex:.62"><label>${t('time')}</label><input type="time" name="time" value="${d.time}" required></div></div>
     <div class="fld"><label>${t('service')}</label><div class="svcs">${svcs.map(v=>`<button type="button" class="svc ${v===d.svc?'on':''}" data-a="svcpick" data-v="${esc(v)}">${I(svcIcon(v))}<span>${esc(svcName(v))}</span></button>`).join('')}</div><input type="hidden" name="svc" value="${esc(d.svc)}"></div>
-    <div class="row2"><div class="fld"><label>${t('reminder')}</label><select name="remind">${rem.map(r=>`<option value="${r}" ${+d.remind===r?'selected':''}>${t('r_'+r)}</option>`).join('')}</select></div></div>
+    <div class="row2"><div class="fld"><label>${t('reminder')}</label><select name="remind">${rem.map(r=>`<option value="${r}" ${+d.remind===r?'selected':''}>${t('r_'+r)}</option>`).join('')}</select></div><div class="fld"><label>${t('price')}${t('cur')?' · '+t('cur'):''}</label><input name="price" type="text" inputmode="numeric" dir="ltr" maxlength="12" autocomplete="off" placeholder="${t('optional')}" value="${esc(d.price)}" data-auto="${autoP}"></div></div>
     <div class="fld"><label>${t('notes')}</label><textarea name="notes" maxlength="300" rows="2">${esc(d.notes)}</textarea></div>
     ${a?`<div class="fld"><div class="seg">${['booked','done','cancelled'].map(s=>`<button type="button" data-a="segpick" data-v="${s}" class="${d.status===s?'on':''}">${t(s)}</button>`).join('')}</div><input type="hidden" name="status" value="${d.status}"></div>`:'<input type="hidden" name="status" value="booked">'}
     <div class="btns">${a?`<button class="btn dng" type="button" data-a="delappt" data-id="${id}" aria-label="${t('delete')}">${I('trash')}</button>`:''}<button class="btn pri" type="submit">${I('check')}${t('save')}</button></div>
@@ -245,10 +261,12 @@ function submitAppt(f){
   const clash=S.appts.some(x=>x.id!==id&&x.date===date&&x.time===time&&x.status==='booked');
   if(clash&&status==='booked'&&!f.dataset.warned){f.dataset.warned='1';toast(t('busy'));return}
   if(!cid){const c={id:uid(),name:String(fd_.get('name')).trim(),phone:normDigits(fd_.get('phone')),notes:''};S.customers.push(c);cid=c.id}
-  const rec={id:id||uid(),cid,date,time,svc:fd_.get('svc'),notes:String(fd_.get('notes')||'').trim(),status,remind:+fd_.get('remind')||0};
+  const price=parseInt(normDigits(fd_.get('price')).replace(/[^\d]/g,''),10)||0;
+  const rec={id:id||uid(),cid,date,time,svc:fd_.get('svc'),notes:String(fd_.get('notes')||'').trim(),status,remind:+fd_.get('remind')||0,price};
+  if(price>0)S.set.prices[rec.svc]=price;
   if(id){const i=S.appts.findIndex(x=>x.id===id);S.appts[i]=rec}else S.appts.push(rec);
-  if(rec.remind&&status==='booked')askNotifPerm();
   save();closeAll();renderView();toast(t('saved'));
+  if(rec.remind&&status==='booked')ensureNotif();
 }
 
 /* ---- customer sheets ---- */
@@ -262,7 +280,7 @@ function custSheet(id){
 }
 function custForm(id){
   const c=id?cust(id):{name:'',phone:'',notes:''};
-  openSheet('L1',`<h2 class="ph">${I(id?'edit':'user','live')}${t(id?'edit_customer':'new_customer')}</h2>
+  openSheet('L1',`<h2 class="ph">${I(id?'edit':'user')}${t(id?'edit_customer':'new_customer')}</h2>
   <form id="fc" data-id="${id||''}" autocomplete="off">
     <div class="fld"><label>${t('name')}</label><input name="name" maxlength="60" value="${esc(c.name)}" required></div>
     <div class="fld"><label>${t('phone')}</label><input name="phone" type="tel" inputmode="tel" maxlength="20" dir="ltr" value="${esc(c.phone)}"></div>
@@ -290,8 +308,8 @@ function openCal(cur,cb){
       const g=new Date(first.getFullYear(),first.getMonth(),first.getDate()+k),s=iso(g);
       cells+=`<button type="button" class="cd ${s===cur?'sel':''} ${s===td?'td':''} ${s<td?'past':''} ${has.has(s)?'has':''}" data-a="calday" data-v="${s}">${fd(k+1)}</button>`;
     }
-    openSheet('L2',`<h2 class="ph">${I('today','live')}${t('pick_date')}</h2>
-    <div class="cal-h"><button class="circ" type="button" data-a="calnav" data-v="-1">${I('chev','flip')}</button><b>${esc(title)}</b><button class="circ" type="button" data-a="calnav" data-v="1">${I('chev')}</button></div>
+    openSheet('L2',`<h2 class="ph">${I('today')}${t('pick_date')}</h2>
+    <div class="cal-h"><button class="circ" type="button" data-a="calnav" data-v="-1">${I('chev','pv')}</button><b>${esc(title)}</b><button class="circ" type="button" data-a="calnav" data-v="1">${I('chev','nx')}</button></div>
     <div class="cal-g">${wd}${cells}</div>
     <div class="btns"><button class="btn" type="button" data-a="calday" data-v="${td}">${t('today')}</button><button class="btn" type="button" data-a="calday" data-v="${addDays(td,1)}">${t('tomorrow')}</button></div>`);
   }
@@ -326,15 +344,28 @@ document.addEventListener('click',e=>{
     case 'delappt':delAppt(id);break;
     case 'delcust':delCust(id);break;
     case 'close':closeTop();break;
-    case 'langsheet':openSheet('L1',`<h2 class="ph">${I('globe','live')}${t('language')}</h2>${langGrid()}`);break;
+    case 'langsheet':openSheet('L1',`<h2 class="ph">${I('globe')}${t('language')}</h2>${langGrid()}`);break;
     case 'lang':setLang(v);break;
-    case 'svcpick':{const f=el.closest('form');$$('.svc',f).forEach(b=>b.classList.toggle('on',b===el));$('[name=svc]',f).value=v;break}
+    case 'svcpick':{const f=el.closest('form');$$('.svc',f).forEach(b=>b.classList.toggle('on',b===el));$('[name=svc]',f).value=v;const pi=$('[name=price]',f);if(pi&&(pi.value===''||pi.dataset.auto==='1')){const pr=S.set.prices[v];pi.value=pr||'';pi.dataset.auto=pr?'1':''}break}
     case 'segpick':{const f=el.closest('form');$$('.seg button',f).forEach(b=>b.classList.toggle('on',b===el));$('[name=status]',f).value=v;break}
     case 'pickdate':{const f=el.closest('form');openCal($('[name=date]',f).value,s=>{$('[name=date]',f).value=s;$('#dlabel').textContent=dateLabel(s);delete f.dataset.warned});break}
     case 'calnav':CAL.nav(+v);break;
     case 'calday':CAL.cb(v);closeSheet('L2');break;
     case 'svcadd':{const i=$('#newsvc'),s=i.value.trim();if(s&&!S.set.custom.includes(s)){S.set.custom.push(s);save();renderView()}break}
     case 'svcdel':S.set.custom.splice(+v,1);save();renderView();break;
+    case 'report':openReport();break;
+    case 'rmode':REP.mode=v;drawReport();break;
+    case 'rnav':REP.anchor=rShift(REP.mode,REP.anchor,+v);drawReport();break;
+    case 'rnow':REP.anchor=todayISO();drawReport();break;
+    case 'rpick':openCal(REP.anchor,s=>{REP.anchor=s;drawReport()});break;
+    case 'rmet':REP.metric=v;drawReport();break;
+    case 'notifallow':requestNotif();break;
+    case 'notiftest':testNotif();break;
+    case 'guide':openWelcome(0);break;
+    case 'wnext':if(WI>=WSTEPS.length-1)closeWelcome();else{WI++;renderWelcome()}break;
+    case 'wback':if(WI>0){WI--;renderWelcome()}break;
+    case 'wskip':closeWelcome();break;
+    case 'wperm':requestNotif();break;
     case 'export':exportBackup();break;
     case 'import':$('#file').click();break;
   }
@@ -352,10 +383,11 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('change',e=>{
   if(e.target.id==='fcid'){$('#newc').hidden=!!e.target.value}
-  if(e.target.id==='rdef'){S.set.remind=+e.target.value;save();if(+e.target.value)askNotifPerm()}
+  if(e.target.id==='rdef'){S.set.remind=+e.target.value;save();if(+e.target.value)ensureNotif()}
   if(e.target.closest('#fa')){const f=e.target.closest('#fa');delete f.dataset.warned}
 });
 document.addEventListener('input',e=>{
+  if(e.target.name==='price')e.target.dataset.auto='';
   if(e.target.id==='qa'){apptQ=e.target.value;$('#alist').innerHTML=apptList()}
   if(e.target.id==='qc'){custQ=e.target.value;$('#clist').innerHTML=custList()}
 });
@@ -385,37 +417,99 @@ $('#file').addEventListener('change',async e=>{
     if(!confirm(t('import_confirm')))return;
     S.customers=j.customers.filter(c=>c&&c.id&&c.name);
     S.appts=j.appts.filter(a=>a&&a.id&&a.cid&&a.date&&a.time);
-    if(j.set&&typeof j.set==='object')S.set=Object.assign({lang:S.set.lang,remind:30,custom:[]},j.set,{lang:S.set.lang});
+    if(j.set&&typeof j.set==='object')S.set=Object.assign({lang:S.set.lang,remind:30,custom:[],prices:{}},j.set,{lang:S.set.lang,welcomed:true});
     save();renderView();toast(t('import_ok'));
   }catch(err){toast(t('import_bad'))}
 });
 
-/* ================= reminders (optional) ================= */
+/* ================= reminders ================= */
 const LN=()=>Plug('LocalNotifications');
-let permAsked=false;
-async function askNotifPerm(){
+const FK='nobino.fired',TEST_ID=999999;
+const readFired=()=>{try{return JSON.parse(localStorage.getItem(FK))||{}}catch(e){return{}}};
+const hash=s=>{let h=7;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h)%2000000000+1};
+
+async function notifState(){
   try{
     const ln=LN();
-    if(NATIVE&&ln){if(permAsked)return;permAsked=true;const p=await ln.checkPermissions();if(p.display!=='granted')await ln.requestPermissions()}
-    else if('Notification' in window&&Notification.permission==='default')Notification.requestPermission();
-  }catch(e){}
-}
-const hash=s=>{let h=7;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h)%2000000000+1};
-async function scheduleNotifs(){
-  const ln=LN();if(!NATIVE||!ln)return;
-  try{
-    const pend=await ln.getPending();
-    if(pend.notifications&&pend.notifications.length)await ln.cancel({notifications:pend.notifications.map(n=>({id:n.id}))});
-    const now=Date.now(),items=[];
-    for(const a of S.appts){
-      if(a.status!=='booked'||!a.remind)continue;
-      const at=apptTs(a)-a.remind*60000;if(at<=now)continue;
-      const c=cust(a.cid);
-      items.push({id:hash(a.id),title:t('app'),body:t('remind_msg',{name:c?c.name:'',time:fd(a.time)})+' · '+svcName(a.svc),schedule:{at:new Date(at),allowWhileIdle:true},channelId:'nobino',extra:{id:a.id}});
+    if(NATIVE&&ln){
+      const p=await ln.checkPermissions();let ex=null;
+      try{ex=(await ln.checkExactNotificationSetting()).exact_alarm}catch(e){}
+      return{ok:p.display==='granted',exact:ex};
     }
-    items.sort((x,y)=>x.schedule.at-y.schedule.at);
-    if(items.length)await ln.schedule({notifications:items.slice(0,200)});
+    if('Notification' in window)return{ok:Notification.permission==='granted',exact:null,blocked:Notification.permission==='denied'};
   }catch(e){}
+  return{ok:false,exact:null,none:true};
+}
+/* asks the phone for permission (notifications + exact alarms) and re-plans every reminder once it is granted */
+async function requestNotif(){
+  let ok=false;
+  try{
+    const ln=LN();
+    if(NATIVE&&ln){
+      let p=await ln.checkPermissions();
+      if(p.display!=='granted')p=await ln.requestPermissions();
+      ok=p.display==='granted';
+      if(ok){
+        try{const e=await ln.checkExactNotificationSetting();if(e.exact_alarm!=='granted'){toast(t('notif_exact'));await ln.changeExactNotificationSetting()}}catch(e){}
+        scheduleNotifs();
+      }
+    }else if('Notification' in window){ok=(await Notification.requestPermission())==='granted'}
+  }catch(e){}
+  toast(t(ok?'notif_ok':'notif_denied_help'));
+  fillNotif();
+  return ok;
+}
+let askedOnce=false;
+async function ensureNotif(){
+  const s=await notifState();
+  if(s.ok){scheduleNotifs();return}
+  if(askedOnce||s.blocked||s.none)return;
+  askedOnce=true;requestNotif();
+}
+async function fillNotif(){
+  const el=$('#nstat');if(!el)return;
+  const s=await notifState();
+  const el2=$('#nstat');if(!el2)return;
+  el2.className='nstat '+(s.ok?'ok':'off');
+  el2.innerHTML='<i></i>'+esc(s.ok?t('notif_on'):t('notif_off'));
+  const h=$('#nhint');
+  if(h){if(s.ok&&s.exact&&s.exact!=='granted'){h.textContent=t('notif_exact');h.hidden=false}else h.hidden=true}
+}
+async function testNotif(){
+  const s=await notifState();
+  if(!s.ok){await requestNotif();return}
+  try{
+    const ln=LN();
+    if(NATIVE&&ln){
+      await ln.schedule({notifications:[{id:TEST_ID,title:t('app'),body:t('notif_test_body'),schedule:{at:new Date(Date.now()+4000),allowWhileIdle:true},channelId:'nobino'}]});
+    }else new Notification(t('app'),{body:t('notif_test_body'),icon:'icon-192.png'});
+    toast(t('notif_test_sent'));
+  }catch(e){toast(String(e&&e.message||e))}
+}
+let schedQ=Promise.resolve();
+function scheduleNotifs(){schedQ=schedQ.then(doSchedule).catch(()=>{});return schedQ}
+async function doSchedule(){
+  const ln=LN();if(!NATIVE||!ln)return;
+  const st=await ln.checkPermissions();if(st.display!=='granted')return;
+  const pend=await ln.getPending();
+  const old=(pend.notifications||[]).filter(n=>n.id!==TEST_ID);
+  if(old.length)await ln.cancel({notifications:old.map(n=>({id:n.id}))});
+  const now=Date.now(),was=readFired(),seen={},items=[];
+  for(const a of S.appts){
+    if(a.status!=='booked'||!a.remind)continue;
+    const key=a.id+'|'+a.date+'|'+a.time+'|'+a.remind;
+    const first=!was[key];seen[key]=1;
+    let at=apptTs(a)-a.remind*60000;
+    if(at<=now){
+      /* reminder moment already passed: if this booking is new and still ahead, remind right away once */
+      if(first&&apptTs(a)>now)at=now+3000;else continue;
+    }
+    const c=cust(a.cid);
+    items.push({id:hash(a.id),title:t('app'),body:t('remind_msg',{name:c?c.name:'',time:fd(a.time)})+' · '+svcName(a.svc),schedule:{at:new Date(at),allowWhileIdle:true},channelId:'nobino',extra:{id:a.id}});
+  }
+  try{localStorage.setItem(FK,JSON.stringify(seen))}catch(e){}
+  items.sort((x,y)=>x.schedule.at-y.schedule.at);
+  if(items.length)await ln.schedule({notifications:items.slice(0,200)});
 }
 const fired=new Set();
 function webReminders(){
@@ -432,8 +526,124 @@ function webReminders(){
   }
 }
 
+/* ================= money ================= */
+const money=n=>new Intl.NumberFormat(LANG==='fa'?'fa-IR':'en-US').format(Math.round(n||0));
+const moneyU=n=>money(n)+(t('cur')?' '+t('cur'):'');
+
+/* ================= report (day / week / month / year, with previous periods) ================= */
+const REP={mode:'week',anchor:null,metric:'income'};
+const isJ=()=>LANG==='fa';
+const WSTART=()=>({fa:6,ar:6,en:0,tr:1,fr:1,zh:1})[LANG];
+const g2iso=g=>iso(new Date(g[0],g[1]-1,g[2]));
+const dayDiff=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
+function jOf(d){const p=parse(d);return toJ(p.getFullYear(),p.getMonth()+1,p.getDate())}
+function rRange(m,a){
+  const d=parse(a);
+  if(m==='day')return{from:a,to:a};
+  if(m==='week'){const f=addDays(a,-((d.getDay()-WSTART()+7)%7));return{from:f,to:addDays(f,6)}}
+  if(m==='month'){
+    if(isJ()){const[jy,jm]=jOf(a);const f=g2iso(jToG(jy,jm,1));return{from:f,to:addDays(f,jLen(jy,jm)-1)}}
+    return{from:iso(new Date(d.getFullYear(),d.getMonth(),1)),to:iso(new Date(d.getFullYear(),d.getMonth()+1,0))};
+  }
+  if(isJ()){const[jy]=jOf(a);return{from:g2iso(jToG(jy,1,1)),to:addDays(g2iso(jToG(jy+1,1,1)),-1)}}
+  return{from:iso(new Date(d.getFullYear(),0,1)),to:iso(new Date(d.getFullYear(),11,31))};
+}
+function rShift(m,a,n){
+  if(m==='day')return addDays(a,n);
+  if(m==='week')return addDays(a,7*n);
+  const d=parse(a);
+  if(m==='month'){
+    if(isJ()){let[jy,jm]=jOf(a);jm+=n;while(jm>12){jm-=12;jy++}while(jm<1){jm+=12;jy--}return g2iso(jToG(jy,jm,1))}
+    return iso(new Date(d.getFullYear(),d.getMonth()+n,1));
+  }
+  if(isJ()){const[jy]=jOf(a);return g2iso(jToG(jy+n,1,1))}
+  return iso(new Date(d.getFullYear()+n,0,1));
+}
+function rLabel(m,from,to){
+  if(m==='day')return dateLabel(from);
+  if(m==='week')return fmtDate(from,{day:'numeric',month:'short'})+' – '+fmtDate(to,{day:'numeric',month:'short',year:'numeric'});
+  if(m==='month')return fmtDate(addDays(from,14),{month:'long',year:'numeric'});
+  return fmtDate(addDays(from,180),{year:'numeric'});
+}
+const moOf=d=>isJ()?jOf(d)[1]:parse(d).getMonth()+1;
+function rBuckets(m,from,to){
+  const out=[],days=dayDiff(from,to)+1;
+  if(m==='week'||m==='month'){
+    for(let i=0;i<days;i++){const d=addDays(from,i);out.push({lab:m==='week'?fmtDate(d,{weekday:'short'}):(i===0||(i+1)%5===0?fd(i+1):''),v:0,n:0})}
+  }else{
+    let last=-1;
+    for(let i=0;i<days;i++){const d=addDays(from,i),mo=moOf(d);if(mo!==last){last=mo;out.push({mo,lab:fd(mo),v:0,n:0})}}
+  }
+  return out;
+}
+function openReport(){REP.anchor=todayISO();openSheet('L1','<div id="rep"></div>');drawReport()}
+function drawReport(){
+  const host=$('#rep');if(!host)return;
+  const m=REP.mode,{from,to}=rRange(m,REP.anchor);
+  const isCur=rRange(m,todayISO()).from===from;
+  const l=S.appts.filter(a=>a.date>=from&&a.date<=to);
+  const dn=l.filter(a=>a.status==='done');
+  const inc=dn.reduce((x,a)=>x+(+a.price||0),0);
+  const cx=l.filter(a=>a.status==='cancelled').length,bk=l.filter(a=>a.status==='booked').length;
+  const avg=dn.length?inc/dn.length:0;
+  const metric=REP.metric;
+  let body='';
+  if(!l.length){
+    body=empty('chart',t('empty_period'));
+  }else if(m==='day'){
+    const rows=l.slice().sort(cmp).map(a=>{const c=cust(a.cid)||{name:'—'};
+      return `<div class="inv ${a.status}"><b class="it">${fd(a.time)}</b><div class="im"><div class="nm">${esc(c.name)}</div><div class="sv">${I(svcIcon(a.svc))}<span>${esc(svcName(a.svc))}</span><span class="chip ${a.status}">${t(a.status)}</span></div></div><b class="ip">${a.price?esc(money(a.price)):'—'}</b></div>`}).join('');
+    body=`<div class="sec">${t('invoice')}</div><div class="card inv-box">${rows}<div class="inv-sum"><span>${t('sum_total')}</span><b>${esc(moneyU(inc))}</b></div></div>`;
+  }else{
+    const bs=rBuckets(m,from,to);
+    for(const a of dn){
+      const b=m==='year'?bs.find(x=>x.mo===moOf(a.date)):bs[dayDiff(from,a.date)];
+      if(b){b.v+=+a.price||0;b.n++}
+    }
+    const mx=Math.max(1,...bs.map(b=>metric==='income'?b.v:b.n));
+    const bars=bs.map(b=>{const v=metric==='income'?b.v:b.n;const h=v?Math.max(6,Math.round(v/mx*100)):0;return `<div class="bc ${v?'has':''}"><div class="bt"><i style="height:${h}%"></i></div><span>${esc(b.lab)}</span></div>`}).join('');
+    body=`<div class="card chart"><div class="seg rp mini">${['income','count'].map(k=>`<button type="button" data-a="rmet" data-v="${k}" class="${metric===k?'on':''}">${t('m_'+k)}</button>`).join('')}</div><div class="bars ${m}">${bars}</div></div>`;
+    const grp=(keyFn)=>{const o={};for(const a of dn){const k=keyFn(a);(o[k]=o[k]||{n:0,v:0});o[k].n++;o[k].v+=+a.price||0}return Object.entries(o).sort((x,y)=>y[1].v-x[1].v||y[1].n-x[1].n)};
+    const rows=(arr)=>arr.map(([k,o])=>`<div class="brk"><span class="bn">${esc(k)}</span><span class="bq">${fd(o.n)}×</span><b>${esc(moneyU(o.v))}</b></div>`).join('');
+    const sv=grp(a=>svcName(a.svc)),cu=grp(a=>(cust(a.cid)||{name:'—'}).name).slice(0,5);
+    if(dn.length)body+=`<div class="sec">${t('by_service')}</div><div class="card brks">${rows(sv)}</div><div class="sec">${t('top_cust')}</div><div class="card brks">${rows(cu)}</div>`;
+  }
+  host.innerHTML=`<h2 class="ph">${I('chart')}${t('report')}</h2>
+  <div class="seg rp s4">${['day','week','month','year'].map(k=>`<button type="button" data-a="rmode" data-v="${k}" class="${m===k?'on':''}">${t('p_'+k)}</button>`).join('')}</div>
+  <div class="rnav"><button class="circ" type="button" data-a="rnav" data-v="-1" aria-label="‹">${I('chev','pv')}</button><button type="button" class="rlab" ${m==='day'?'data-a="rpick"':''}>${esc(rLabel(m,from,to))}</button><button class="circ" type="button" data-a="rnav" data-v="1" aria-label="›">${I('chev','nx')}</button></div>
+  ${isCur?'':`<div class="rnowrow"><button type="button" class="fl on" data-a="rnow">${t('go_now')}</button></div>`}
+  <div class="rsum"><div class="big"><small>${t('income')}</small><b>${esc(moneyU(inc))}</b><span>${t('avg')}: ${esc(moneyU(avg))}</span></div>
+    <div><b>${fd(dn.length)}</b><span>${t('done')}</span></div><div><b class="er">${fd(cx)}</b><span>${t('cancelled')}</span></div><div><b class="pm">${fd(bk)}</b><span>${t('upcoming')}</span></div></div>
+  ${body}`;
+}
+
+/* ================= welcome guide (character) ================= */
+const WSTEPS=[{img:'body',k:1},{img:'face0',k:2},{img:'face2',k:3,perm:1},{img:'face1',k:4},{img:'face5',k:5}];
+let WI=0;
+const WEL=()=>$('#welcome');
+function openWelcome(i){WI=i||0;renderWelcome();requestAnimationFrame(()=>WEL().classList.add('open'))}
+function closeWelcome(){WEL().classList.remove('open');if(!S.set.welcomed){S.set.welcomed=true;save()}}
+function renderWelcome(){
+  const s=WSTEPS[WI],last=WI===WSTEPS.length-1;
+  WEL().innerHTML=`<div class="w-top"><div class="w-dots">${WSTEPS.map((_,i)=>`<i class="${i===WI?'on':i<WI?'past':''}"></i>`).join('')}</div><button class="w-skip" type="button" data-a="wskip">${t('w_skip')}</button></div>
+  <div class="w-stage"><i class="w-glow"></i><img class="w-char ${s.img==='body'?'full':'head'}" src="img/${s.img}.webp" alt="" draggable="false"></div>
+  <div class="w-card liquid-glass"><h2>${t('w'+s.k+'_t')}</h2><p>${t('w'+s.k+'_p')}</p>
+    ${WI===0?`<div class="wl">${LANGS.map(l=>`<button class="lg ${l.c===LANG?'on':''}" type="button" data-a="lang" data-v="${l.c}" dir="${l.dir}">${l.n}</button>`).join('')}</div>`:''}
+    ${s.perm?`<button class="btn w-perm" type="button" data-a="wperm">${I('bell')}${t('notif_allow')}</button>`:''}
+    <div class="btns">${WI>0?`<button class="btn" type="button" data-a="wback">${t('w_back')}</button>`:''}<button class="btn pri" type="button" data-a="wnext">${last?t('w_start'):t('w_next')}</button></div></div>`;
+}
+
+/* ================= icons move softly only when you tap them ================= */
+document.addEventListener('pointerdown',e=>{
+  const el=e.target.closest('button,a,.hero-i,.empty,.card,h3,.ph,.w-char');
+  if(!el||!(el.matches('.w-char')||el.querySelector('.ic')))return;
+  el.classList.remove('go');void el.offsetWidth;el.classList.add('go');
+  clearTimeout(el._g);el._g=setTimeout(()=>el.classList.remove('go'),1300);
+},{passive:true});
+
 /* ================= boot ================= */
 applyLang();render();
+if(!S.set.welcomed)openWelcome(0);
 setInterval(()=>{webReminders();if(tab==='today'&&!stack.length&&!document.hidden){/* keep "today" correct after midnight */const h=$('.hero-t h2');if(h&&h.textContent!==fmtDate(todayISO(),{weekday:'long',day:'numeric',month:'long'}))renderView()}},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){webReminders();if(!stack.length)renderView()}});
 setTimeout(()=>{const s=$('#splash');s.classList.add('out');setTimeout(()=>s.remove(),700)},1100);
@@ -444,9 +654,13 @@ setTimeout(()=>{const s=$('#splash');s.classList.add('out');setTimeout(()=>s.rem
     if(NATIVE&&ln){await ln.createChannel({id:'nobino',name:'Nobino',description:t('reminder'),importance:4,visibility:1,vibration:true});scheduleNotifs()}
     const sb=Plug('StatusBar');if(NATIVE&&sb){sb.setBackgroundColor({color:'#10130D'});sb.setStyle({style:'DARK'})}
     const app=Plug('App');
-    if(NATIVE&&app&&app.addListener)app.addListener('backButton',()=>{
-      if(stack.length)closeTop();else if(tab!=='today')go('today');else app.exitApp();
-    });
+    if(NATIVE&&app&&app.addListener){
+      app.addListener('backButton',()=>{
+        if(WEL().classList.contains('open')){if(WI>0){WI--;renderWelcome()}else closeWelcome();return}
+        if(stack.length)closeTop();else if(tab!=='today')go('today');else app.exitApp();
+      });
+      app.addListener('resume',()=>{scheduleNotifs();if(tab==='settings'&&!stack.length)fillNotif()});
+    }
   }catch(e){}
 })();
 if(!NATIVE&&'serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
